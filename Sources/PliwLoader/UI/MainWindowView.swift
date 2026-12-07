@@ -52,7 +52,7 @@ struct MainWindowView: View {
                         .tag(SidebarFilter.pausedOrFailed)
                 }
 
-                Section(l10n.t("หมวดหมู่ (IDM)", "Categories")) {
+                Section(l10n.t("หมวดหมู่", "Categories")) {
                     Label(l10n.t("วิดีโอ", "Video"), systemImage: "film").tag(SidebarFilter.category(.video))
                     Label(l10n.t("เพลง", "Music"), systemImage: "music.note").tag(SidebarFilter.category(.audio))
                     Label(l10n.t("เอกสาร", "Documents"), systemImage: "doc.text").tag(SidebarFilter.category(.documents))
@@ -68,7 +68,7 @@ struct MainWindowView: View {
                 if !queueManager.toolchainStatus.isReady {
                     HStack(spacing: 10) {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                        Text(l10n.t("ยังไม่พบ yt-dlp/ffmpeg สำหรับเว็บวิดีโอ — กดอัปเดตได้ใน Settings", "yt-dlp/ffmpeg not found for video sites — install in Settings"))
+                        Text(l10n.t("ยังไม่พบเอนจินสื่อสำหรับเว็บวิดีโอ — กดอัปเดตได้ใน Settings", "Media engine not found for video sites — install in Settings"))
                             .font(.caption)
                         Spacer()
                         Button(l10n.t("เปิด Settings", "Open Settings")) {
@@ -98,12 +98,18 @@ struct MainWindowView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    List {
-                        ForEach(filteredTasks) { task in
-                            TaskRowView(task: task, queueManager: queueManager, l10n: l10n)
+                    ScrollView {
+                        LazyVGrid(
+                            columns: [GridItem(.adaptive(minimum: 192, maximum: 204), spacing: 14)],
+                            alignment: .leading,
+                            spacing: 14
+                        ) {
+                            ForEach(filteredTasks) { task in
+                                TaskRowView(task: task, queueManager: queueManager, l10n: l10n)
+                            }
                         }
+                        .padding(16)
                     }
-                    .listStyle(.inset)
                 }
             }
             .searchable(text: $searchText, prompt: l10n.t("ค้นหาไฟล์หรือลิงก์", "Search files or URLs"))

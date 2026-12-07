@@ -23,7 +23,7 @@ final class FloatingProgressWindowManager {
             backing: .buffered,
             defer: false
         )
-        panel.title = "PliwLoader"
+        panel.title = "Pliw Loader"
         panel.level = .floating
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
@@ -61,7 +61,7 @@ final class FloatingProgressWindowManager {
             backing: .buffered,
             defer: false
         )
-        panel.title = "PliwLoader"
+        panel.title = "Pliw Loader"
         panel.level = .floating
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
@@ -248,6 +248,18 @@ struct FloatingProgressView: View {
                         .foregroundStyle(statusColor(for: task))
                         .frame(width: 56, alignment: .trailing)
                 }
+                .contentShape(Rectangle())
+                .onDrag {
+                    guard task.status == .completed,
+                          let path = task.finalFilePath,
+                          FileManager.default.fileExists(atPath: path) else {
+                        return NSItemProvider()
+                    }
+                    let fileURL = URL(fileURLWithPath: path)
+                    let provider = NSItemProvider(object: fileURL as NSURL)
+                    provider.suggestedName = fileURL.lastPathComponent
+                    return provider
+                }
 
                 // Segmented or smooth progress bar
                 if !task.segments.isEmpty && task.segments.count > 1 && task.status != .completed {
@@ -270,7 +282,7 @@ struct FloatingProgressView: View {
                         .animation(.easeOut(duration: 0.22), value: task.progressFraction)
                 }
 
-                // Fixed-width IDM Stats Table (zero horizontal jitter!)
+                // Fixed-width stats table (zero horizontal jitter!)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
                         Text(l10n.t("ขนาดไฟล์:", "File size:"))
@@ -318,7 +330,7 @@ struct FloatingProgressView: View {
                 .background(Color.secondary.opacity(0.08))
                 .clipShape(RoundedRectangle(cornerRadius: 8))
 
-                // Speed Limiter Row (IDM Speed Limiter)
+                // Speed Limiter row
                 HStack(spacing: 8) {
                     Toggle(l10n.t("จำกัดความเร็ว", "Speed Limiter"), isOn: $limiterEnabled)
                         .toggleStyle(.checkbox)
@@ -358,16 +370,26 @@ struct FloatingProgressView: View {
                 Divider()
 
                 // Action Buttons
-                HStack {
+                HStack(spacing: 8) {
                     if task.isActive {
                         Button(l10n.t("หยุดชั่วคราว", "Pause")) {
                             queueManager.pause(taskId: taskId)
                         }
+                        Button(l10n.t("ยกเลิก", "Cancel"), role: .destructive) {
+                            queueManager.delete(taskId: taskId, deleteFiles: true)
+                            onClose()
+                        }
+                        .foregroundStyle(.red)
                     } else if task.isResumable {
                         Button(l10n.t("โหลดต่อ", "Resume")) {
                             queueManager.resume(taskId: taskId)
                         }
                         .buttonStyle(.borderedProminent)
+                        Button(l10n.t("ยกเลิก", "Cancel"), role: .destructive) {
+                            queueManager.delete(taskId: taskId, deleteFiles: true)
+                            onClose()
+                        }
+                        .foregroundStyle(.red)
                     } else if task.status == .completed, let path = task.finalFilePath {
                         Button(l10n.t("เปิดไฟล์", "Open")) {
                             NSWorkspace.shared.open(URL(fileURLWithPath: path))

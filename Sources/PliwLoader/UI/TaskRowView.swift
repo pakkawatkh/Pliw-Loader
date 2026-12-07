@@ -7,134 +7,157 @@ struct TaskRowView: View {
     @ObservedObject var queueManager: DownloadQueueManager
     @ObservedObject var l10n: L10n
 
+    @State private var isHovered = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: iconName(for: task.category))
-                    .font(.title2)
-                    .foregroundStyle(statusColor)
-                    .frame(width: 28, height: 28)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(task.filename)
-                            .font(.headline)
-                            .lineLimit(1)
-                        if let engine = task.engineUsed {
-                            Text(engine == .media ? "yt-dlp" : "\(task.segmentCount)x")
-                                .font(.caption2.bold())
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.accentColor.opacity(0.14))
-                                .clipShape(Capsule())
-                        }
-                    }
-
-                    Text(task.url)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                Spacer()
-
-                HStack(spacing: 6) {
-                    if task.isActive {
-                        Button {
-                            queueManager.pause(taskId: task.id)
-                        } label: {
-                            Image(systemName: "pause.fill")
-                        }
-                        .buttonStyle(.bordered)
-                        .help(l10n.t("หยุดชั่วคราว", "Pause"))
-                    } else if task.isResumable {
-                        Button {
-                            queueManager.resume(taskId: task.id)
-                        } label: {
-                            Image(systemName: task.status == .failed ? "arrow.clockwise" : "play.fill")
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .help(l10n.t("โหลดต่อ", "Resume"))
-                    } else if task.status == .completed, let path = task.finalFilePath {
-                        Button {
-                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-                        } label: {
-                            Image(systemName: "folder")
-                        }
-                        .buttonStyle(.bordered)
-                        .help(l10n.t("เปิดใน Finder", "Reveal in Finder"))
-                    }
-
-                    Button(role: .destructive) {
-                        queueManager.delete(taskId: task.id, deleteFiles: false)
-                    } label: {
-                        Image(systemName: "trash")
-                    }
-                    .buttonStyle(.borderless)
-                    .help(l10n.t("ลบออกจากรายการ", "Remove"))
-                }
-            }
-
-            // IDM-style multi-segment progress bar
-            if !task.segments.isEmpty && task.segments.count > 1 && task.status != .completed {
-                HStack(spacing: 2) {
-                    ForEach(task.segments) { seg in
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                RoundedRectangle(cornerRadius: 2)
-                                    .fill(Color.secondary.opacity(0.18))
-                                RoundedRectangle(cornerRadius: 2)
-                                    .fill(statusColor)
-                                    .frame(width: max(0, geo.size.width * seg.progress))
+            // Top Visual Preview / Circular Progress Area
+            ZStack {
+                if task.status == .completed {
+                    FilePreviewThumbnail(
+                        filePath: task.finalFilePath,
+                        fallbackIcon: iconName(for: task.category),
+                        tintColor: statusColor,
+                        width: 176,
+                        height: 108
+                    )
+                } else {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(statusColor.opacity(0.08))
+                        .frame(width: 176, height: 108)
+                        .overlay {
+                            VStack(spacing: 6) {
+                                CircularDownloadRing(
+                                    progress: task.progressFraction,
+                                    tintColor: statusColor,
+                                    size: 46,
+                                    showPercentText: true
+                                )
+                                if task.status == .downloading && task.speedBytesPerSec > 0 {
+                                    Text(L10n.formatSpeed(task.speedBytesPerSec))
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                         }
-                        .frame(height: 6)
-                    }
-                }
-            } else {
-                ProgressView(value: task.progressFraction, total: 1.0)
-                    .tint(statusColor)
-            }
-
-            HStack(spacing: 12) {
-                Text(statusLabel)
-                    .font(.caption.bold())
-                    .foregroundStyle(statusColor)
-
-                if let total = task.totalBytes, total > 0 {
-                    Text("\(L10n.formatBytes(task.downloadedBytes)) / \(L10n.formatBytes(total)) (\(Int(task.progressFraction * 100))%)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else if task.downloadedBytes > 0 {
-                    Text(L10n.formatBytes(task.downloadedBytes))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                if task.status == .downloading {
-                    if task.speedBytesPerSec > 0 {
-                        Text(L10n.formatSpeed(task.speedBytesPerSec))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    if let eta = task.etaSeconds, eta > 0 {
-                        Text("ETA \(L10n.formatETA(eta))")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
                 }
             }
+            .frame(width: 176, height: 108)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(alignment: .topTrailing) {
+                // Status icon only (no verbose status text)
+                Image(systemName: statusIconName)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(4)
+                    .background(statusColor.opacity(0.92))
+                    .clipShape(Circle())
+                    .padding(6)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                // Quick hover action buttons
+                if isHovered || task.isActive || task.isResumable {
+                    HStack(spacing: 4) {
+                        if task.isActive {
+                            iconActionButton(systemName: "pause.fill", tint: .primary, help: l10n.t("หยุดชั่วคราว", "Pause")) {
+                                queueManager.pause(taskId: task.id)
+                            }
+                            iconActionButton(systemName: "xmark", tint: .red, help: l10n.t("ยกเลิก", "Cancel")) {
+                                queueManager.delete(taskId: task.id, deleteFiles: true)
+                            }
+                        } else if task.isResumable {
+                            iconActionButton(systemName: task.status == .failed ? "arrow.clockwise" : "play.fill", tint: .accentColor, help: l10n.t("โหลดต่อ", "Resume")) {
+                                queueManager.resume(taskId: task.id)
+                            }
+                            iconActionButton(systemName: "xmark", tint: .red, help: l10n.t("ยกเลิก", "Cancel")) {
+                                queueManager.delete(taskId: task.id, deleteFiles: true)
+                            }
+                        } else if task.status == .completed, let path = task.finalFilePath {
+                            iconActionButton(systemName: "folder", tint: .primary, help: l10n.t("เปิดใน Finder", "Reveal in Finder")) {
+                                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                            }
+                            iconActionButton(systemName: "trash", tint: .red, help: l10n.t("ลบออกจากรายการ", "Remove")) {
+                                queueManager.delete(taskId: task.id, deleteFiles: false)
+                            }
+                        }
+                    }
+                    .padding(5)
+                }
+            }
 
-            if let errorMessage = task.errorMessage, task.status == .failed {
-                Text(errorMessage)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .lineLimit(2)
+            // Truncated filename (hover tooltip shows full filename) + compact file size
+            VStack(alignment: .leading, spacing: 2) {
+                Text(task.filename)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(task.filename)
+
+                HStack(spacing: 6) {
+                    if let total = task.totalBytes, total > 0 {
+                        Text(task.status == .completed ? L10n.formatBytes(total) : "\(L10n.formatBytes(task.downloadedBytes)) / \(L10n.formatBytes(total))")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    } else if task.downloadedBytes > 0 {
+                        Text(L10n.formatBytes(task.downloadedBytes))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    if task.status == .downloading, let eta = task.etaSeconds, eta > 0 {
+                        Text(L10n.formatETA(eta))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .frame(width: 176, alignment: .leading)
+        }
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(isHovered ? Color.primary.opacity(0.06) : Color.primary.opacity(0.03))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(isHovered ? Color.accentColor.opacity(0.35) : Color.primary.opacity(0.08), lineWidth: 1)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .onHover { hovering in
+            isHovered = hovering
+        }
+        .onTapGesture(count: 2) {
+            if task.status == .completed, let path = task.finalFilePath {
+                NSWorkspace.shared.open(URL(fileURLWithPath: path))
             }
         }
-        .padding(.vertical, 6)
+        .onDrag {
+            guard task.status == .completed,
+                  let path = task.finalFilePath,
+                  FileManager.default.fileExists(atPath: path) else {
+                return NSItemProvider()
+            }
+            let fileURL = URL(fileURLWithPath: path)
+            let provider = NSItemProvider(object: fileURL as NSURL)
+            provider.suggestedName = fileURL.lastPathComponent
+            return provider
+        }
+        .help(task.filename)
+    }
+
+    private func iconActionButton(systemName: String, tint: Color, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(tint)
+                .frame(width: 22, height: 22)
+                .background(.ultraThinMaterial)
+                .clipShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
     }
 
     private var statusColor: Color {
@@ -147,15 +170,13 @@ struct TaskRowView: View {
         }
     }
 
-    private var statusLabel: String {
+    private var statusIconName: String {
         switch task.status {
-        case .queued: return l10n.t("รอคิว", "Queued")
-        case .probing: return l10n.t("กำลังตรวจสอบ...", "Probing...")
-        case .downloading: return l10n.t("กำลังดาวน์โหลด", "Downloading")
-        case .merging: return l10n.t("กำลังรวมภาพและเสียง...", "Merging...")
-        case .paused: return l10n.t("หยุดชั่วคราว", "Paused")
-        case .completed: return l10n.t("เสร็จสิ้น", "Completed")
-        case .failed: return l10n.t("ผิดพลาด (กดเพื่อโหลดต่อ)", "Failed (Retry to resume)")
+        case .completed: return "checkmark"
+        case .downloading, .probing, .merging: return "arrow.down"
+        case .paused: return "pause.fill"
+        case .failed: return "exclamationmark"
+        case .queued: return "clock"
         }
     }
 

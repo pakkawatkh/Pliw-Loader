@@ -55,7 +55,7 @@ struct PliwLoaderApp: App {
     private let floatingWindows = FloatingProgressWindowManager()
 
     var body: some Scene {
-        WindowGroup("PliwLoader") {
+        WindowGroup("Pliw Loader") {
             MainWindowView(
                 queueManager: queueManager,
                 l10n: l10n,

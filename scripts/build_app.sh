@@ -3,8 +3,8 @@ set -euo pipefail
 
 APP_NAME="PliwLoader"
 BUNDLE_ID="com.local.pliw-loader"
-VERSION="1.0.0"
-BUILD_NUMBER="1"
+VERSION="1.0.1"
+BUILD_NUMBER="2"
 SIGN_IDENTITY="PliwDeveloper"
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -73,8 +73,10 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
   <string>${BUNDLE_ID}</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
+  <key>CFBundleDisplayName</key>
+  <string>Pliw Loader</string>
   <key>CFBundleName</key>
-  <string>${APP_NAME}</string>
+  <string>Pliw Loader</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>

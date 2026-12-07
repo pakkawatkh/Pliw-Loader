@@ -30,6 +30,7 @@ private final class LiveSpeedLimitStore: @unchecked Sendable {
 @MainActor
 public final class DownloadQueueManager: ObservableObject {
     @Published public var tasks: [DownloadTask] = []
+    @Published public var speedHistory: [Double] = Array(repeating: 0, count: 24)
     @Published public var pendingConfirmationRequest: IncomingDownloadRequest?
     @Published public var toolchainStatus: ToolchainStatus = ToolchainStatus(ytDlpPath: nil, ffmpegPath: nil, ytDlpSource: nil, ffmpegSource: nil)
     @Published public var isUpdatingYtDlp: Bool = false
@@ -72,6 +73,7 @@ public final class DownloadQueueManager: ObservableObject {
     private var transientCookies: [UUID: [BrowserCookie]] = [:]
     private var runningTaskHandles: [UUID: Task<Void, Never>] = [:]
     private var saveDebounceTask: Task<Void, Never>?
+    private var speedSampleTask: Task<Void, Never>?
 
     public init(
         store: DownloadStore = DownloadStore(storageURL: DownloadStore.defaultStorageURL()),
@@ -114,6 +116,24 @@ public final class DownloadQueueManager: ObservableObject {
         Task {
             await loadPersistedTasks()
             await refreshToolchainStatus()
+        }
+        startSpeedSampler()
+    }
+
+    private func startSpeedSampler() {
+        speedSampleTask?.cancel()
+        speedSampleTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard let self else { break }
+                let current = self.totalSpeedBytesPerSec
+                if self.activeDownloadCount > 0 || self.speedHistory.contains(where: { $0 > 0 }) {
+                    var next = self.speedHistory
+                    next.append(current)
+                    if next.count > 24 { next.removeFirst(next.count - 24) }
+                    self.speedHistory = next
+                }
+            }
         }
     }
 

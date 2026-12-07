@@ -29,7 +29,7 @@ struct AddDownloadSheet: View {
                     .font(.title2)
                     .foregroundStyle(Color.accentColor)
                 Text(initialRequest != nil
-                     ? l10n.t("ยืนยันการดาวน์โหลด (PliwLoader)", "Confirm Download (PliwLoader)")
+                     ? l10n.t("ยืนยันการดาวน์โหลด (Pliw Loader)", "Confirm Download (Pliw Loader)")
                      : l10n.t("เพิ่มลิงก์ดาวน์โหลดใหม่", "Add New Download"))
                     .font(.title3.bold())
                 Spacer()

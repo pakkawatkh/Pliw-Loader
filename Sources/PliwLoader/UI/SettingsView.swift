@@ -22,7 +22,7 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
 
-                Toggle(l10n.t("เปิด PliwLoader อัตโนมัติตอนเปิดเครื่อง", "Launch PliwLoader at Login"), isOn: $launchAtLogin)
+                Toggle(l10n.t("เปิด Pliw Loader อัตโนมัติตอนเปิดเครื่อง", "Launch Pliw Loader at Login"), isOn: $launchAtLogin)
                     .onChange(of: launchAtLogin) { enabled in
                         do {
                             if enabled {
@@ -35,7 +35,7 @@ struct SettingsView: View {
                         }
                     }
 
-                Toggle(l10n.t("แสดงหน้าต่างยืนยันแบบ IDM เมื่อรับลิงก์จากเบราว์เซอร์", "Show IDM confirmation dialog on browser handoff"), isOn: $queueManager.confirmBeforeDownload)
+                Toggle(l10n.t("แสดงหน้าต่างยืนยันก่อนเริ่มโหลดเมื่อรับลิงก์จากเบราว์เซอร์", "Show confirmation dialog on browser handoff"), isOn: $queueManager.confirmBeforeDownload)
             }
 
             Section(l10n.t("โฟลเดอร์และการดาวน์โหลด", "Downloads & Folders")) {
@@ -57,7 +57,7 @@ struct SettingsView: View {
                     }
                 }
 
-                Toggle(l10n.t("แยกโฟลเดอร์ย่อยตามประเภทไฟล์แบบ IDM (Video, Music, ...)", "Organize into IDM category subfolders (Video, Music, ...)"), isOn: $queueManager.useCategorySubfolders)
+                Toggle(l10n.t("แยกโฟลเดอร์ย่อยตามประเภทไฟล์ (Video, Music, ...)", "Organize into category subfolders (Video, Music, ...)"), isOn: $queueManager.useCategorySubfolders)
 
                 Stepper(
                     l10n.t("จำนวนท่อเชื่อมต่อเริ่มต้น: \(queueManager.defaultSegments)", "Default segments per file: \(queueManager.defaultSegments)"),
@@ -84,7 +84,7 @@ struct SettingsView: View {
                 }
 
                 HStack {
-                    Text("yt-dlp")
+                    Text(l10n.t("เอนจินสื่อ (Media Engine)", "Media Engine"))
                     Spacer()
                     if let source = queueManager.toolchainStatus.ytDlpSource {
                         Text(source).font(.caption).foregroundStyle(.green)
@@ -93,7 +93,7 @@ struct SettingsView: View {
                     }
                     Button(queueManager.isUpdatingYtDlp
                            ? l10n.t("กำลังอัปเดต...", "Updating...")
-                           : l10n.t("อัปเดต yt-dlp", "Update yt-dlp")) {
+                           : l10n.t("อัปเดตเอนจินสื่อ", "Update Engine")) {
                         Task {
                             do {
                                 toolchainError = nil
@@ -107,7 +107,7 @@ struct SettingsView: View {
                 }
 
                 HStack {
-                    Text("ffmpeg")
+                    Text(l10n.t("ตัวประมวลผลวิดีโอ", "Video Processor"))
                     Spacer()
                     if let source = queueManager.toolchainStatus.ffmpegSource {
                         Text(source).font(.caption).foregroundStyle(.green)
@@ -123,7 +123,7 @@ struct SettingsView: View {
 
             Section(l10n.t("อัปเดตแอป", "App Updates")) {
                 HStack {
-                    Text("PliwLoader v\(updateManager.currentVersion)")
+                    Text("Pliw Loader v\(updateManager.currentVersion)")
                     Spacer()
                     if let msg = updateManager.statusMessage {
                         Text(msg).font(.caption).foregroundStyle(.secondary)

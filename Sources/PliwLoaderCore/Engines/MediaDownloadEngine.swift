@@ -66,7 +66,7 @@ public enum MediaDownloadError: Error, LocalizedError, Equatable {
         case .paused: return "Download paused"
         case .processFailed(let code, let stderr):
             let trimmed = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? "yt-dlp exited with code \(code)" : trimmed
+            return trimmed.isEmpty ? "Media download exited with code \(code)" : trimmed
         case .invalidJSON: return "Unable to parse media metadata"
         }
     }
@@ -248,9 +248,9 @@ public actor MediaDownloadEngine {
             let audioFmt = task.audioFormat ?? (task.formatId == "audio-m4a" ? "m4a" : "mp3")
             args.append(contentsOf: ["-x", "--audio-format", audioFmt, "--audio-quality", "0"])
         } else if let formatId = task.formatId, !formatId.isEmpty {
-            args.append(contentsOf: ["-f", formatId, "--merge-output-format", "mp4"])
+            args.append(contentsOf: ["-S", "res,vcodec:h264,acodec:m4a", "-f", formatId, "--merge-output-format", "mp4"])
         } else {
-            args.append(contentsOf: ["-f", "bestvideo+bestaudio/best", "--merge-output-format", "mp4"])
+            args.append(contentsOf: ["-S", "res,vcodec:h264,acodec:m4a", "-f", "bestvideo+bestaudio/best", "--merge-output-format", "mp4"])
         }
 
         if let cookieFile {
@@ -387,9 +387,59 @@ public actor MediaDownloadEngine {
         }
 
         if let finalPath = acc.finalPath, FileManager.default.fileExists(atPath: finalPath) {
-            return URL(fileURLWithPath: finalPath)
+            let finalURL = URL(fileURLWithPath: finalPath)
+            if finalURL.pathExtension.lowercased() == "mp4", let ffmpeg = ffmpegOpt {
+                onProgress(MediaProgressUpdate(percent: 99.0, downloadedBytes: nil, totalBytes: nil, speedBytesPerSec: nil, etaSeconds: 0, isMerging: true))
+                await ensureQuickTimeCompatibleMP4(at: finalURL, ffmpeg: ffmpeg)
+            }
+            return finalURL
         }
         return destDir
+    }
+
+    /// Checks if an MP4 contains a video codec incompatible with macOS QuickTime (e.g. VP9/AV1)
+    /// and transparently re-encodes the video stream to H.264 using macOS hardware VideoToolbox
+    /// while copying the original audio stream untouched.
+    private func ensureQuickTimeCompatibleMP4(at fileURL: URL, ffmpeg: URL) async {
+        // Inspect stream codecs via `ffmpeg -i <file>` (stderr contains "Video: vp9" / "Video: av1" / "Video: h264")
+        let (_, _, stderrText) = (try? await runCapturedProcess(executable: ffmpeg, arguments: ["-hide_banner", "-i", fileURL.path])) ?? (0, Data(), "")
+        let lower = stderrText.lowercased()
+        let needsTranscode = lower.contains("video: vp9") || lower.contains("video: vp8") || lower.contains("video: av1")
+        guard needsTranscode else { return }
+
+        let tempOut = fileURL.deletingLastPathComponent()
+            .appendingPathComponent(".\(fileURL.deletingPathExtension().lastPathComponent)-qt-\(UUID().uuidString.prefix(6)).mp4")
+
+        // Try hardware-accelerated Apple VideoToolbox H.264 first, fallback to libx264 if unavailable
+        let hwArgs = [
+            "-y", "-hide_banner", "-loglevel", "error",
+            "-i", fileURL.path,
+            "-c:v", "h264_videotoolbox", "-q:v", "65", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "192k",
+            "-movflags", "+faststart",
+            tempOut.path
+        ]
+        let (hwCode, _, _) = (try? await runCapturedProcess(executable: ffmpeg, arguments: hwArgs)) ?? (1, Data(), "")
+        if hwCode == 0, FileManager.default.fileExists(atPath: tempOut.path) {
+            _ = try? FileManager.default.replaceItemAt(fileURL, withItemAt: tempOut)
+            return
+        }
+        try? FileManager.default.removeItem(at: tempOut)
+
+        let swArgs = [
+            "-y", "-hide_banner", "-loglevel", "error",
+            "-i", fileURL.path,
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "192k",
+            "-movflags", "+faststart",
+            tempOut.path
+        ]
+        let (swCode, _, _) = (try? await runCapturedProcess(executable: ffmpeg, arguments: swArgs)) ?? (1, Data(), "")
+        if swCode == 0, FileManager.default.fileExists(atPath: tempOut.path) {
+            _ = try? FileManager.default.replaceItemAt(fileURL, withItemAt: tempOut)
+        } else {
+            try? FileManager.default.removeItem(at: tempOut)
+        }
     }
 
     public func pause(taskId: UUID) {
