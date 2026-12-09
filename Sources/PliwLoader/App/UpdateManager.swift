@@ -5,7 +5,24 @@ struct PliwLoaderVersionManifest: Decodable {
     let latestVersion: String
     let releaseDate: String?
     let releaseNotes: String?
-    let zipURL: String?
+    let downloadUrl: String?
+    let pageUrl: String?
+    let zipUrl: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case latestVersion, releaseDate, releaseNotes, downloadUrl, pageUrl, zipUrl, zipURL
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        latestVersion = try container.decode(String.self, forKey: .latestVersion)
+        releaseDate = try container.decodeIfPresent(String.self, forKey: .releaseDate)
+        releaseNotes = try container.decodeIfPresent(String.self, forKey: .releaseNotes)
+        downloadUrl = try container.decodeIfPresent(String.self, forKey: .downloadUrl)
+        pageUrl = try container.decodeIfPresent(String.self, forKey: .pageUrl)
+        zipUrl = try container.decodeIfPresent(String.self, forKey: .zipUrl)
+            ?? container.decodeIfPresent(String.self, forKey: .zipURL)
+    }
 }
 
 @MainActor
@@ -41,7 +58,7 @@ final class UpdateManager: ObservableObject {
             let manifest = try JSONDecoder().decode(PliwLoaderVersionManifest.self, from: data)
             latestVersion = manifest.latestVersion
             releaseNotes = manifest.releaseNotes
-            if let custom = manifest.zipURL, let url = URL(string: custom) {
+            if let custom = manifest.zipUrl, let url = URL(string: custom) {
                 downloadURL = url
             } else {
                 downloadURL = defaultZipURL
@@ -73,6 +90,12 @@ final class UpdateManager: ObservableObject {
             let tempExtract = FileManager.default.temporaryDirectory
                 .appendingPathComponent("PliwLoader-Update-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: tempExtract, withIntermediateDirectories: true)
+            var handoffToScript = false
+            defer {
+                if !handoffToScript {
+                    try? FileManager.default.removeItem(at: tempExtract)
+                }
+            }
 
             let unzip = Process()
             unzip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
@@ -90,22 +113,42 @@ final class UpdateManager: ObservableObject {
                 return
             }
 
-            let xattr = Process()
-            xattr.executableURL = URL(fileURLWithPath: "/usr/bin/xattr")
-            xattr.arguments = ["-cr", extractedApp.path]
-            try? xattr.run()
-            xattr.waitUntilExit()
-
             let targetApp = URL(fileURLWithPath: "/Applications/PliwLoader.app")
-            if FileManager.default.fileExists(atPath: targetApp.path) {
-                try FileManager.default.removeItem(at: targetApp)
-            }
-            try FileManager.default.moveItem(at: extractedApp, to: targetApp)
+            let currentPID = ProcessInfo.processInfo.processIdentifier
+            let scriptURL = tempExtract.appendingPathComponent("install_update.sh")
+            let script = """
+            #!/bin/bash
+            set -e
+            APP_PID=\(currentPID)
+            while kill -0 "$APP_PID" 2>/dev/null; do
+              sleep 0.2
+            done
+            SRC="\(extractedApp.path)"
+            DST="\(targetApp.path)"
+            BAK="\(tempExtract.path)/PliwLoader.app.bak"
+            if [ -d "$DST" ]; then
+              mv "$DST" "$BAK"
+            fi
+            if ! /usr/bin/ditto "$SRC" "$DST"; then
+              if [ -d "$BAK" ]; then
+                rm -rf "$DST"
+                mv "$BAK" "$DST"
+              fi
+              rm -rf "\(tempExtract.path)"
+              exit 1
+            fi
+            /usr/bin/xattr -d -r com.apple.quarantine "$DST" 2>/dev/null || true
+            /usr/bin/open -n "$DST"
+            rm -rf "\(tempExtract.path)"
+            """
+            try script.write(to: scriptURL, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
 
-            let relaunch = Process()
-            relaunch.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-            relaunch.arguments = ["-n", targetApp.path]
-            try relaunch.run()
+            let launcher = Process()
+            launcher.executableURL = URL(fileURLWithPath: "/bin/bash")
+            launcher.arguments = [scriptURL.path]
+            try launcher.run()
+            handoffToScript = true
             NSApp.terminate(nil)
         } catch {
             statusMessage = error.localizedDescription
