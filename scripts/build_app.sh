@@ -80,9 +80,9 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>${VERSION}</string>
+  <string>1.0.2</string>
   <key>CFBundleVersion</key>
-  <string>${BUILD_NUMBER}</string>
+  <string>1.0.2</string>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
   <key>NSHighResolutionCapable</key>
