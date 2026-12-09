@@ -42,6 +42,10 @@ final class UpdateManager: ObservableObject {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
     }
 
+    private func t(_ th: String, _ en: String) -> String {
+        (UserDefaults.standard.string(forKey: "pliwloader.language") ?? "th") == "th" ? th : en
+    }
+
     func checkForUpdates() async {
         isChecking = true
         statusMessage = nil
@@ -52,7 +56,7 @@ final class UpdateManager: ObservableObject {
             req.cachePolicy = .reloadIgnoringLocalCacheData
             let (data, resp) = try await URLSession.shared.data(for: req)
             guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                statusMessage = "Unable to check updates right now."
+                statusMessage = t("ไม่สามารถตรวจหาอัปเดตได้ในขณะนี้", "Unable to check updates right now.")
                 return
             }
             let manifest = try JSONDecoder().decode(PliwLoaderVersionManifest.self, from: data)
@@ -65,10 +69,10 @@ final class UpdateManager: ObservableObject {
             }
             if isNewer(manifest.latestVersion, than: currentVersion) {
                 updateAvailable = true
-                statusMessage = "v\(manifest.latestVersion) available"
+                statusMessage = t("พบเวอร์ชันใหม่ v\(manifest.latestVersion)", "v\(manifest.latestVersion) available")
             } else {
                 updateAvailable = false
-                statusMessage = "Up to date (v\(currentVersion))"
+                statusMessage = t("เป็นเวอร์ชันล่าสุดแล้ว (v\(currentVersion))", "Up to date (v\(currentVersion))")
             }
         } catch {
             statusMessage = error.localizedDescription
@@ -83,7 +87,7 @@ final class UpdateManager: ObservableObject {
         do {
             let (downloadedZip, resp) = try await URLSession.shared.download(from: zipURL)
             guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-                statusMessage = "Download failed"
+                statusMessage = t("ดาวน์โหลดไม่สำเร็จ", "Download failed")
                 return
             }
 
@@ -103,13 +107,13 @@ final class UpdateManager: ObservableObject {
             try unzip.run()
             unzip.waitUntilExit()
             guard unzip.terminationStatus == 0 else {
-                statusMessage = "Unzip failed"
+                statusMessage = t("แตกไฟล์ไม่สำเร็จ", "Unzip failed")
                 return
             }
 
             let extractedApp = tempExtract.appendingPathComponent("PliwLoader.app")
             guard FileManager.default.fileExists(atPath: extractedApp.path) else {
-                statusMessage = "PliwLoader.app not found in archive"
+                statusMessage = t("ไม่พบ PliwLoader.app ในแพ็กเกจ", "PliwLoader.app not found in archive")
                 return
             }
 
